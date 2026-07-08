@@ -1,65 +1,73 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <pthread.h>
-#include <unistd.h>
+#include <string.h>
 
-#define NUM_THREADS 10
-#define NUM_INCREMENTS 1000
+// Configuration
+#define NUM_THREADS 4
+#define INCREMENTS_PER_THREAD 250000
 
-// Shared counter variable
-int counter = 0;
-
-// Mutex for protecting the counter
-pthread_mutex_t counter_mutex;
-
-// Flag to control whether to use mutex
-int use_mutex = 0;
+// Global counter and mutex
+int counter_with_mutex = 0;
+int counter_without_mutex = 0;
+pthread_mutex_t mutex;
 
 /**
- * Thread function: Increments the shared counter
- * This function demonstrates the race condition when mutex is not used
+ * Thread function that increments counter WITH mutex protection
+ * @param arg Thread ID (unused)
  */
-void* increment_counter(void* arg) {
-    for (int i = 0; i < NUM_INCREMENTS; i++) {
-        if (use_mutex) {
-            // CRITICAL SECTION WITH MUTEX
-            // Lock the mutex before accessing shared data
-            pthread_mutex_lock(&counter_mutex);
-            
-            counter++;  // Access shared resource
-            
-            // Unlock the mutex after accessing shared data
-            pthread_mutex_unlock(&counter_mutex);
-        } else {
-            // CRITICAL SECTION WITHOUT MUTEX
-            // This demonstrates the race condition
-            counter++;  // Direct access without protection
-        }
+void* increment_with_mutex(void* arg) {
+    for (int i = 0; i < INCREMENTS_PER_THREAD; i++) {
+        // Acquire mutex lock before accessing shared resource
+        pthread_mutex_lock(&mutex);
+        
+        counter_with_mutex++;  // Critical section
+        
+        // Release mutex lock after accessing shared resource
+        pthread_mutex_unlock(&mutex);
     }
-    return NULL;
+    pthread_exit(NULL);
 }
 
 /**
- * Main function: Demonstrates mutex usage
+ * Thread function that increments counter WITHOUT mutex protection
+ * This demonstrates a race condition
+ * @param arg Thread ID (unused)
  */
+void* increment_without_mutex(void* arg) {
+    for (int i = 0; i < INCREMENTS_PER_THREAD; i++) {
+        // NO PROTECTION - Race condition occurs here!
+        // Multiple threads can read, modify, and write counter simultaneously
+        counter_without_mutex++;
+    }
+    pthread_exit(NULL);
+}
+
 int main() {
     pthread_t threads[NUM_THREADS];
+    int expected_value = NUM_THREADS * INCREMENTS_PER_THREAD;
     
-    printf("\n===== PRACTICAL SESSION 1: MUTEX LOCK DEMONSTRATION =====\n\n");
+    printf("\n=== Practical Session 1: Mutex Lock Demonstration ===\n\n");
+    printf("Configuration:\n");
+    printf("  Number of threads: %d\n", NUM_THREADS);
+    printf("  Increments per thread: %d\n", INCREMENTS_PER_THREAD);
+    printf("  Expected final value: %d\n\n", expected_value);
     
-    // ==========================================
-    // PART 1: WITHOUT MUTEX (Race Condition)
-    // ==========================================
-    printf("PART 1: Running WITHOUT MUTEX\n");
-    printf("Expected counter value: %d\n", NUM_THREADS * NUM_INCREMENTS);
-    printf("Creating %d threads, each incrementing counter %d times...\n\n", 
-           NUM_THREADS, NUM_INCREMENTS);
+    // ===== TEST 1: WITH MUTEX PROTECTION =====
+    printf("--- Test 1: WITH Mutex Protection ---\n");
     
-    counter = 0;  // Reset counter
-    use_mutex = 0;  // Disable mutex
+    // Initialize mutex
+    if (pthread_mutex_init(&mutex, NULL) != 0) {
+        fprintf(stderr, "Error: Failed to initialize mutex\n");
+        return 1;
+    }
     
-    // Create threads
+    // Create threads that increment WITH mutex
     for (int i = 0; i < NUM_THREADS; i++) {
-        pthread_create(&threads[i], NULL, increment_counter, NULL);
+        if (pthread_create(&threads[i], NULL, increment_with_mutex, NULL) != 0) {
+            fprintf(stderr, "Error: Failed to create thread %d\n", i);
+            return 1;
+        }
     }
     
     // Wait for all threads to complete
@@ -67,32 +75,27 @@ int main() {
         pthread_join(threads[i], NULL);
     }
     
-    printf("Counter WITHOUT mutex: %d\n", counter);
-    printf("Result: %s\n", counter == NUM_THREADS * NUM_INCREMENTS ? "CORRECT" : "INCORRECT (RACE CONDITION!)");
-    printf("\nNote: Without mutex, the counter value will likely be incorrect and vary on each run.\n");
-    printf("This happens because multiple threads access and modify counter simultaneously.\n");
+    printf("Expected value:  %d\n", expected_value);
+    printf("Final value:     %d\n", counter_with_mutex);
     
-    printf("\n---\n\n");
+    if (counter_with_mutex == expected_value) {
+        printf("Result: ✓ CORRECT (Mutex protected critical section)\n\n");
+    } else {
+        printf("Result: ✗ INCORRECT\n\n");
+    }
     
-    // ==========================================
-    // PART 2: WITH MUTEX (Protected)
-    // ==========================================
-    printf("PART 2: Running WITH MUTEX\n");
-    printf("Expected counter value: %d\n", NUM_THREADS * NUM_INCREMENTS);
-    printf("Initializing mutex...\n");
+    // Destroy mutex
+    pthread_mutex_destroy(&mutex);
     
-    // Initialize the mutex
-    pthread_mutex_init(&counter_mutex, NULL);
+    // ===== TEST 2: WITHOUT MUTEX PROTECTION =====
+    printf("--- Test 2: WITHOUT Mutex Protection ---\n");
     
-    counter = 0;  // Reset counter
-    use_mutex = 1;  // Enable mutex
-    
-    printf("Creating %d threads, each incrementing counter %d times...\n\n", 
-           NUM_THREADS, NUM_INCREMENTS);
-    
-    // Create threads
+    // Create threads that increment WITHOUT mutex
     for (int i = 0; i < NUM_THREADS; i++) {
-        pthread_create(&threads[i], NULL, increment_counter, NULL);
+        if (pthread_create(&threads[i], NULL, increment_without_mutex, NULL) != 0) {
+            fprintf(stderr, "Error: Failed to create thread %d\n", i);
+            return 1;
+        }
     }
     
     // Wait for all threads to complete
@@ -100,21 +103,28 @@ int main() {
         pthread_join(threads[i], NULL);
     }
     
-    printf("Counter WITH mutex: %d\n", counter);
-    printf("Result: %s\n", counter == NUM_THREADS * NUM_INCREMENTS ? "CORRECT" : "INCORRECT");
-    printf("\nNote: With mutex, the counter is always correct because only one thread can\n");
-    printf("access the critical section at a time.\n");
+    printf("Expected value:  %d\n", expected_value);
+    printf("Final value:     %d\n", counter_without_mutex);
     
-    // Destroy the mutex
-    pthread_mutex_destroy(&counter_mutex);
+    if (counter_without_mutex == expected_value) {
+        printf("Result: ✓ CORRECT (Lucky, but race condition still exists!)\n\n");
+    } else {
+        printf("Result: ✗ INCORRECT (Race condition detected!)\n");
+        printf("Lost updates: %d\n\n", expected_value - counter_without_mutex);
+    }
     
-    printf("\n===== SESSION 1 COMPLETE =====\n\n");
-    
-    printf("Key Takeaways:\n");
-    printf("1. Without mutex: Race condition causes incorrect results\n");
-    printf("2. Without mutex: Results are non-deterministic (vary on each run)\n");
-    printf("3. With mutex: Results are always correct and deterministic\n");
-    printf("4. Mutex ensures mutual exclusion in critical sections\n\n");
+    // ===== ANALYSIS =====
+    printf("=== Analysis ===\n");
+    printf("The difference in results demonstrates why mutex locks are essential:\n");
+    printf("\n1. WITH mutex: All increments are properly synchronized\n");
+    printf("   - Each thread waits for its turn to access the counter\n");
+    printf("   - Guaranteed correct result every time\n");
+    printf("\n2. WITHOUT mutex: Race condition causes lost updates\n");
+    printf("   - Multiple threads can read the counter before any writes it back\n");
+    printf("   - Some increments are lost\n");
+    printf("   - Results vary each time the program runs\n");
+    printf("\nTip: Run this program multiple times to see different\n");
+    printf("     results in the WITHOUT mutex test!\n\n");
     
     return 0;
 }

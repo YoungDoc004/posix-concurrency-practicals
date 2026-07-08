@@ -50,7 +50,7 @@ make clean
 ## Sessions at a Glance
 
 | Session | Topic | Key Concepts | Functions Used |
-|---------|-------|--------------|------------------|
+|---------|-------|--------------|----------------|
 | 1 | Mutex Locks | Race conditions, mutual exclusion | `pthread_mutex_*` |
 | 2 | Producer-Consumer | Synchronization, semaphores, circular buffer | `sem_init`, `sem_wait`, `sem_post` |
 | 3 | Semaphore Comparison | Counting vs. binary semaphores | `sem_init`, `sem_wait`, `sem_post` |

@@ -1,20 +1,15 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -pthread
 TARGET = mutex_demo
-SOURCE = mutex_demo.c
 
-# Default target
 all: $(TARGET)
 
-# Compilation rule
-$(TARGET): $(SOURCE)
-	$(CC) $(CFLAGS) -o $(TARGET) $(SOURCE)
+$(TARGET): mutex_demo.c
+	$(CC) $(CFLAGS) -o $(TARGET) mutex_demo.c
 
-# Run the program
 run: $(TARGET)
 	./$(TARGET)
 
-# Clean up
 clean:
 	rm -f $(TARGET)
 
